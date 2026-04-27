@@ -1,0 +1,80 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: music_parser — Lambda + HTTP API + DynamoDB cache
+
+Parameters:
+  Architecture:
+    Type: String
+    Default: arm64
+    AllowedValues: [arm64, x86_64]
+  LastFmApiKey:
+    Type: String
+    NoEcho: true
+    Description: Last.fm API key
+
+Globals:
+  Function:
+    Runtime: nodejs24.x
+    Architectures:
+      - !Ref Architecture
+    MemorySize: 256
+    Timeout: 30
+
+Resources:
+  ParserCacheTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: parser_cache
+      BillingMode: PROVISIONED
+      ProvisionedThroughput:
+        ReadCapacityUnits: 5
+        WriteCapacityUnits: 5
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+
+  MusicParserFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: false
+        Target: es2020
+        Format: cjs
+        EntryPoints:
+          - lambda.js
+        External:
+          - "@aws-sdk/client-dynamodb"
+          - "@aws-sdk/lib-dynamodb"
+          - "ffmpeg-static"
+    Properties:
+      FunctionName: music-parser
+      CodeUri: ./
+      Handler: lambda.handler
+      Environment:
+        Variables:
+          CACHE_TABLE_NAME: !Ref ParserCacheTable
+          LASTFM_API_KEY: !Ref LastFmApiKey
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ParserCacheTable
+      Events:
+        FindAlbum:
+          Type: HttpApi
+          Properties:
+            Path: /find/{group}/{album+}
+            Method: GET
+
+Outputs:
+  ApiUrl:
+    Description: HTTP API endpoint
+    Value: !Sub "https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  TableName:
+    Description: DynamoDB cache table name
+    Value: !Ref ParserCacheTable
+  FunctionName:
+    Description: Lambda function name
+    Value: !Ref MusicParserFunction

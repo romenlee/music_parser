@@ -1,0 +1,18 @@
+node_modules/
+*.log
+.env
+.npm
+.yarn-integrity
+package-lock.json
+
+# IDE
+.idea/
+.cursor/
+.vscode/
+
+# AWS SAM
+lambda/samconfig.toml
+lambda/env-vars.local.json
+lambda/.aws-sam/
+lambda/node_modules/
+lambda/package-lock.json
