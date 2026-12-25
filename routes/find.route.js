@@ -2,7 +2,7 @@ const PARSERS = {
     deezer:     require('../parsers/deezer.parser'),
     spotify:    require('../parsers/spotify.parser'),
     soundcloud: require('../parsers/soundcloud.parser'),
-    lastfm:     require('../parsers/last.fm.parser'),
+    // lastfm:     require('../parsers/last.fm.parser'), // disabled: Last.fm API requires Pro subscription since 2026-12-01
     youtube:    require('../parsers/youtube.parser'),
     apple:      require('../parsers/apple.parser'),
 };

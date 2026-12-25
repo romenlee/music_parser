@@ -35,6 +35,9 @@ Resources:
       KeySchema:
         - AttributeName: pk
           KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
 
   MusicParserFunction:
     Type: AWS::Serverless::Function

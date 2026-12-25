@@ -67,7 +67,8 @@ AWS serverless stack in region **eu-central-1**, managed by AWS SAM (`lambda/tem
 **Cache layer:** `lambda/utils/cache.js` — DynamoDB via `@aws-sdk/lib-dynamodb` DocumentClient.
 - Cache key: `"{source}|{group}|{album}"` stored as `pk`
 - `getCachedResource(source, group, album)` — `GetCommand`
-- `putCachedResource(resource, group, album)` — `PutCommand` with `ConditionExpression: attribute_not_exists(pk)` (no overwrite)
+- `putCachedResource(resource, group, album)` — `PutCommand` with `expiresAt = now + 1 day` (DynamoDB TTL attribute); overwrites only a missing or expired item
+- `getCachedResource` also treats items with expired or missing `expiresAt` as a miss (TTL deletion is lazy, up to ~48 h)
 - A cached result is invalid if `link` contains `search?` (search fallback, not direct album URL)
 
 **Parsers** (`lambda/parsers/*.parser.js`): copied as-is from original, each exports `async function start(group, album)` returning `{ source, link, image? }` on success or `{ source, error }` on failure. All run in parallel via `Promise.all`.
