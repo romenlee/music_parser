@@ -11,7 +11,7 @@ music_parser/
 ├── utils/mongoDB/    # original MongoDB connection
 ├── server.js         # original Express entry point (local dev only)
 └── lambda/           # AWS Lambda version (production)
-    ├── parsers/      # copy of ../parsers/ — not modified
+    ├── parsers/      # copy of ../parsers/ (spotify differs: caches token/hash in DynamoDB)
     ├── routes/
     │   └── find.route.js   # modified: DynamoDB cache, plain async function
     ├── utils/
@@ -55,8 +55,8 @@ Manual testing: `GET /find/:group/:album?q=deezer,spotify`
 AWS serverless stack in region **eu-central-1**, managed by AWS SAM (`lambda/template.yaml`).
 
 **Infrastructure (created by `sam deploy`):**
-- **HTTP API Gateway** (v2) — `GET /find/{group}/{album}`
-- **Lambda function** `music-parser` — nodejs20.x, x86_64, 256 MB, 30 s timeout
+- **HTTP API Gateway** (v2) — `GET /find/{group}/{album+}`
+- **Lambda function** `music-parser` — nodejs24.x, arm64 by default (`Architecture` parameter: arm64 | x86_64), 256 MB, 30 s timeout
 - **DynamoDB table** `parser_cache` — provisioned 5 RCU / 5 WCU, partition key `pk` (string)
 - **IAM role** — DynamoDBCrudPolicy on `parser_cache` + CloudWatch Logs
 
@@ -71,14 +71,14 @@ AWS serverless stack in region **eu-central-1**, managed by AWS SAM (`lambda/tem
 - `getCachedResource` also treats items with expired or missing `expiresAt` as a miss (TTL deletion is lazy, up to ~48 h)
 - A cached result is invalid if `link` contains `search?` (search fallback, not direct album URL)
 
-**Parsers** (`lambda/parsers/*.parser.js`): copied as-is from original, each exports `async function start(group, album)` returning `{ source, link, image? }` on success or `{ source, error }` on failure. All run in parallel via `Promise.all`.
+**Parsers** (`lambda/parsers/*.parser.js`): copied from original (except `spotify`, see below), each exports `async function start(group, album)` returning `{ source, link, image? }` on success or `{ source, error }` on failure. All run in parallel via `Promise.all`.
 
 | Parser | API used | Notes |
 |---|---|---|
 | `deezer` | `api.deezer.com` (public) | No auth required |
 | `spotify` | `api-partner.spotify.com/pathfinder` (internal) | Extracts anon bearer token from embed page; `SEARCH_HASH` may rotate and is auto-refreshed |
 | `soundcloud` | `soundcloud.ts` npm package | Searches playlists first, then tracks |
-| `lastfm` | `ws.audioscrobbler.com` | API key hardcoded in parser |
+| `lastfm` | `ws.audioscrobbler.com` | **Disabled** (commented out in `PARSERS`): since 2026-12-01 the API returns error 33 "Pro Required". Key comes from `LASTFM_API_KEY` env (SAM parameter `LastFmApiKey`) |
 | `youtube` | `ytmusic-api` npm package | Searches albums, then songs, then artist discography |
 | `apple` | `itunes.apple.com/search` (public) | No auth required |
 
@@ -94,3 +94,4 @@ AWS serverless stack in region **eu-central-1**, managed by AWS SAM (`lambda/tem
 - `postCallback` (`?callback=url`) runs before the Lambda handler returns — client waits for it (~1–3 s extra latency when callback param is present).
 - Cover images are normalized to 800×800 by each parser before returning.
 - The Spotify parser's `SEARCH_HASH` is extracted from Spotify's web-player bundle at runtime when a 400 response is received; if Spotify changes their bundle structure this extraction regex may break.
+- Lambda Spotify parser stores its anon token and `SEARCH_HASH` in the same DynamoDB table as `_config|spotify_token` and `_config|spotify_search_hash` (no TTL); if they are missing they are fetched again.
